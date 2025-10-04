@@ -34,7 +34,7 @@ export const useTankStore = defineStore('tank', {
     wsClient: null as WebSocket | null,
     connectionStatus: 'disconnected' as 'disconnected' | 'connecting' | 'connected' | 'error',
     connectionError: '',
-    mockDataInterval: null as number | any, // 简化类型定义以避免NodeJS.Timeout依赖
+    mockDataInterval: null as number | any,
     
     // 代理服务器配置
     proxyConfig: {
