@@ -135,7 +135,7 @@ const mqttConfig = ref<typeof defaultConfig>({
 // 计算属性
 const connectionStatus = computed(() => tankStore.connectionStatus)
 const connectionError = computed(() => tankStore.connectionError)
-const mqttUrl = computed(() => tankStore.mqttUrl)
+const mqttUrl = computed(() => tankStore.proxyConfig.url)
 
 // 连接状态的样式和文本
 const connectionStatusType = computed(() => {
@@ -175,8 +175,19 @@ const saveSettings = async () => {
       tankStore.disconnect()
     }
     
+    // 将表单配置转换为代理服务器所需的格式
+    const proxyUrl = mqttConfig.value.useTls 
+      ? `wss://${mqttConfig.value.server}:${mqttConfig.value.port}`
+      : `ws://${mqttConfig.value.server}:${mqttConfig.value.port}`
+    
     // 更新store中的配置
-    tankStore.mqttConfig = { ...mqttConfig.value }
+    tankStore.proxyConfig = {
+      url: proxyUrl,
+      username: mqttConfig.value.username,
+      password: mqttConfig.value.password,
+      publishTopic: mqttConfig.value.publishTopic,
+      subscribeTopic: mqttConfig.value.subscribeTopic
+    }
     
     // 如果之前是连接状态，重新连接
     if (needReconnect) {
@@ -206,8 +217,44 @@ const resetForm = () => {
 
 // 组件挂载时加载当前配置
 onMounted(() => {
-  mqttConfig.value = { ...tankStore.mqttConfig }
-})
+    // 从代理配置反向解析为表单配置
+    const url = tankStore.proxyConfig.url
+    const useTls = url.startsWith('wss://')
+    
+    // 安全地解析URL，避免undefined错误
+    let server = 'facf0536.ala.cn-hangzhou.emqxsl.cn'
+    let port = '8883'
+    
+    try {
+      const urlParts = url.split('://')
+      if (urlParts.length > 1) {
+        const rest = urlParts[1]
+        if (rest) {
+          const serverPortParts = rest.split('/')[0]
+          if (serverPortParts) {
+            const hostParts = serverPortParts.split(':')
+            server = hostParts[0] || server
+            if (hostParts.length > 1) {
+              port = hostParts[1] || port
+            }
+          }
+        }
+      }
+    } catch (error) {
+      console.error('解析URL失败:', error)
+    }
+    
+    mqttConfig.value = {
+      server: server,
+      port: port,
+      clientId: 'python_mqtt_client_fixed',
+      username: tankStore.proxyConfig.username,
+      password: tankStore.proxyConfig.password,
+      useTls: useTls,
+      publishTopic: tankStore.proxyConfig.publishTopic,
+      subscribeTopic: tankStore.proxyConfig.subscribeTopic
+    }
+  })
 </script>
 
 <style scoped>

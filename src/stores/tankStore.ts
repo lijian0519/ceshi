@@ -34,7 +34,7 @@ export const useTankStore = defineStore('tank', {
     wsClient: null as WebSocket | null,
     connectionStatus: 'disconnected' as 'disconnected' | 'connecting' | 'connected' | 'error',
     connectionError: '',
-    mockDataInterval: null as number | NodeJS.Timeout | null,
+    mockDataInterval: null as number | any, // 简化类型定义以避免NodeJS.Timeout依赖
     
     // 代理服务器配置
     proxyConfig: {
@@ -76,66 +76,72 @@ export const useTankStore = defineStore('tank', {
         this.wsClient = new WebSocket(this.proxyConfig.url)
         
         // 连接建立
-        this.wsClient.onopen = () => {
-          this.addLog(`✅ 成功连接到代理服务器: ${this.proxyConfig.url}`)
-          this.connectionStatus = 'connected'
-          this.isConnected = true
-          
-          // 发送连接信息（包含认证）
-          const connectMessage = JSON.stringify({
-            type: 'connect',
-            username: this.proxyConfig.username,
-            password: this.proxyConfig.password
-          })
-          
-          this.addLog('📨 发送连接认证信息')
-          this.wsClient.send(connectMessage)
-          
-          // 订阅主题
-          this.subscribeToTopic()
-        }
-        
-        // 接收消息
-        this.wsClient.onmessage = (event: MessageEvent) => {
-          try {
-            const message = event.data.toString()
-            this.addLog(`📥 收到代理服务器消息: ${message}`)
+        if (this.wsClient) {
+          this.wsClient.onopen = () => {
+            this.addLog(`✅ 成功连接到代理服务器: ${this.proxyConfig.url}`)
+            this.connectionStatus = 'connected'
+            this.isConnected = true
             
-            // 尝试解析JSON
-            try {
-              const jsonData = JSON.parse(message)
-              this.handleProxyMessage(jsonData)
-            } catch (e) {
-              this.addLog(`ℹ️  消息不是有效JSON: ${message}`)
+            // 发送连接信息（包含认证）
+            const connectMessage = JSON.stringify({
+              type: 'connect',
+              username: this.proxyConfig.username,
+              password: this.proxyConfig.password
+            })
+            
+            this.addLog('📨 发送连接认证信息')
+            if (this.wsClient) {
+              this.wsClient.send(connectMessage)
             }
-          } catch (error) {
-            this.addLog(`❌ 处理消息错误: ${error instanceof Error ? error.message : '未知错误'}`)
+            
+            // 订阅主题
+            this.subscribeToTopic()
           }
         }
         
-        // 连接错误
-        this.wsClient.onerror = (error: any) => {
-          this.connectionStatus = 'error'
-          const errorMsg = error.message || '连接错误'
-          this.connectionError = errorMsg
-          this.addLog(`❌ WebSocket连接错误: ${errorMsg}`)
-          console.error('WebSocket连接错误:', error)
+        // 接收消息
+        if (this.wsClient) {
+          this.wsClient.onmessage = (event: MessageEvent) => {
+            try {
+              const message = event.data.toString()
+              this.addLog(`📥 收到代理服务器消息: ${message}`)
+              
+              // 尝试解析JSON
+              try {
+                const jsonData = JSON.parse(message)
+                this.handleProxyMessage(jsonData)
+              } catch (e) {
+                this.addLog(`ℹ️  消息不是有效JSON: ${message}`)
+              }
+            } catch (error) {
+              this.addLog(`❌ 处理消息错误: ${error instanceof Error ? error.message : '未知错误'}`)
+            }
+          }
           
-          // 错误后启动模拟数据生成
-          this.startMockDataGeneration()
-        }
-        
-        // 连接关闭
-        this.wsClient.onclose = (event: CloseEvent) => {
-          this.isConnected = false
-          this.connectionStatus = 'disconnected'
-          this.addLog(`🔌 WebSocket连接已关闭，代码: ${event.code}, 原因: ${event.reason || '无'}`)
-          console.log('WebSocket连接已关闭')
+          // 连接错误
+          this.wsClient.onerror = (error: any) => {
+            this.connectionStatus = 'error'
+            const errorMsg = error.message || '连接错误'
+            this.connectionError = errorMsg
+            this.addLog(`❌ WebSocket连接错误: ${errorMsg}`)
+            console.error('WebSocket连接错误:', error)
+            
+            // 错误后启动模拟数据生成
+            this.startMockDataGeneration()
+          }
           
-          // 如果不是正常关闭，尝试重连
-          if (event.code !== 1000 && event.code !== 1005) {
-            this.addLog('尝试3秒后重新连接...')
-            setTimeout(() => this.connect(), 3000)
+          // 连接关闭
+          this.wsClient.onclose = (event: CloseEvent) => {
+            this.isConnected = false
+            this.connectionStatus = 'disconnected'
+            this.addLog(`🔌 WebSocket连接已关闭，代码: ${event.code}, 原因: ${event.reason || '无'}`)
+            console.log('WebSocket连接已关闭')
+            
+            // 如果不是正常关闭，尝试重连
+            if (event.code !== 1000 && event.code !== 1005) {
+              this.addLog('尝试3秒后重新连接...')
+              setTimeout(() => this.connect(), 3000)
+            }
           }
         }
         
